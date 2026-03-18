@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IECO — Commodity Price Monitor | 18/03/2026</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --navy:#1F3864;--blue:#2E75B6;--blue-lt:#D6E4F0;
+    --white:#ffffff;--bg:#f4f6f9;--bg2:#eef1f5;
+    --text:#1a1a2e;--muted:#6b7280;--border:#d1d9e0;
+    --red:#dc2626;--red-lt:#fee2e2;--green:#16a34a;--green-lt:#dcfce7;
+    --purple:#7c3aed;--orange:#ea580c;--teal:#0d9488;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;}
+
+  .header{background:var(--navy);padding:16px 32px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 8px rgba(0,0,0,.2);}
+  .header-left{display:flex;align-items:center;gap:14px;}
+  .logo-box{width:38px;height:38px;background:var(--blue);border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;color:white;font-size:14px;}
+  .header h1{color:white;font-size:17px;font-weight:600;}
+  .header-sub{color:#93afd4;font-size:12px;margin-top:1px;}
+  .last-update{color:#93afd4;font-size:12px;text-align:right;}
+  .last-update--sources{margin-top:2px;}
+  .last-update span{color:#fbbf24;font-weight:600;}
+
+  .alert-bar{background:#7f1d1d;color:#fecaca;padding:8px 32px;font-size:12px;display:none;align-items:center;gap:8px;}
+  .alert-bar.show{display:flex;}
+  .alert-dot{width:8px;height:8px;border-radius:50%;background:#f87171;flex-shrink:0;animation:pulse 1.5s infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+  .main{padding:24px 32px;max-width:1280px;margin:0 auto;}
+
+  .kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:24px;}
+  .kpi-card{background:var(--white);border-radius:12px;padding:16px 18px;border:1px solid var(--border);position:relative;overflow:hidden;cursor:pointer;transition:box-shadow .15s,transform .15s;}
+  .kpi-card:hover{box-shadow:0 4px 16px rgba(0,0,0,.10);transform:translateY(-1px);}
+  .kpi-card.active{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue-lt);}
+  .kpi-card.alert-card{border-color:var(--red);background:#fff8f8;}
+  .kpi-card:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+  .kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--blue);}
+  .kpi-card.alert-card::before{background:var(--red);}
+  .kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;font-weight:600;margin-bottom:6px;}
+  .kpi-value{font-size:24px;font-weight:700;color:var(--navy);line-height:1;margin-bottom:4px;}
+  .kpi-unit{font-size:11px;color:var(--muted);margin-bottom:8px;}
+  .kpi-change{font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;display:inline-flex;align-items:center;gap:4px;}
+  .kpi-change.up{background:var(--red-lt);color:var(--red);}
+  .kpi-change.down{background:var(--green-lt);color:var(--green);}
+  .kpi-change.flat{background:var(--bg2);color:var(--muted);}
+  .cell-tag{font-size:10px;padding:1px 6px;border-radius:10px;font-weight:600;margin-left:4px;}
+  .tag-hi{background:var(--red-lt);color:var(--red);}
+
+  /* Chart section */
+  .chart-section{background:var(--white);border-radius:12px;border:1px solid var(--border);padding:20px 24px;margin-bottom:24px;}
+  .chart-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:10px;}
+  .chart-title{font-size:14px;font-weight:600;color:var(--navy);}
+  .chart-subtitle{font-size:11px;color:var(--muted);margin-top:2px;}
+  .chart-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .range-btn{font-size:12px;padding:4px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--muted);cursor:pointer;font-family:inherit;transition:all .12s;}
+  .range-btn:hover{border-color:var(--blue);color:var(--blue);}
+  .range-btn.active{background:var(--navy);color:white;border-color:var(--navy);}
+  .range-btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+  .chart-legend{display:flex;gap:16px;margin-bottom:10px;font-size:12px;color:var(--muted);flex-wrap:wrap;}
+  .legend-item{display:flex;align-items:center;gap:5px;}
+  .chart-wrap{position:relative;height:300px;}
+
+  /* Diesel forecast section */
+  .forecast-section{background:var(--white);border-radius:12px;border:1px solid var(--border);padding:20px 24px;margin-bottom:24px;}
+  .forecast-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px;}
+  .forecast-title{font-size:14px;font-weight:600;color:var(--navy);}
+  .forecast-subtitle{font-size:11px;color:var(--muted);margin-top:2px;}
+  .scenario-controls{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px;}
+  .scenario-card{border-radius:10px;padding:14px 16px;border:1px solid var(--border);}
+  .scenario-card.s1{border-color:#0d9488;background:#f0fdfa;}
+  .scenario-card.s2{border-color:#ea580c;background:#fff7ed;}
+  .scenario-card.s3{border-color:#dc2626;background:#fff1f2;}
+  .scenario-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px;}
+  .scenario-label.s1{color:#0d9488;}
+  .scenario-label.s2{color:#ea580c;}
+  .scenario-label.s3{color:#dc2626;}
+  .scenario-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+  .scenario-row label{font-size:12px;color:var(--muted);width:130px;flex-shrink:0;}
+  .scenario-row input{width:70px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:inherit;text-align:right;}
+  .scenario-row input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(46,117,182,0.15);}
+  .scenario-row span{font-size:12px;color:var(--muted);}
+  .apply-btn{margin-top:8px;width:100%;padding:6px;border-radius:6px;border:none;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;}
+  .s1 .apply-btn{background:#0d9488;color:white;}
+  .s2 .apply-btn{background:#ea580c;color:white;}
+  .s3 .apply-btn{background:#dc2626;color:white;}
+  .fc-chart-wrap{position:relative;height:320px;}
+  .fc-legend{display:flex;gap:16px;margin-bottom:10px;font-size:12px;color:var(--muted);flex-wrap:wrap;}
+
+  /* Table */
+  .table-section{background:var(--white);border-radius:12px;border:1px solid var(--border);overflow:hidden;margin-bottom:24px;}
+  .table-header{padding:16px 20px;border-bottom:1px solid var(--border);}
+  .table-title{font-size:14px;font-weight:600;color:var(--navy);}
+  .table-wrap{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  thead th{background:var(--navy);color:white;padding:10px 14px;text-align:right;font-weight:600;font-size:11px;letter-spacing:.5px;white-space:nowrap;}
+  thead th:first-child{text-align:left;}
+  tbody tr{border-bottom:1px solid var(--bg2);}
+  tbody tr:hover{background:var(--bg);}
+  tbody td{padding:9px 14px;text-align:right;}
+  tbody td:first-child{text-align:left;color:var(--muted);font-size:12px;}
+  .cell-alert{color:var(--red);font-weight:700;}
+
+  .footer{text-align:center;font-size:11px;color:var(--muted);padding:16px 32px 24px;border-top:1px solid var(--border);margin-top:8px;}
+
+  /* Scenario info box — tinted summary line inside each scenario card */
+  .scenario-info{margin-top:8px;padding:8px 10px;border-radius:6px;font-size:12px;line-height:1.8;}
+  .s1 .scenario-info{background:rgba(13,148,136,0.12);color:#0d9488;}
+  .s2 .scenario-info{background:rgba(234,88,12,0.12);color:#ea580c;}
+  .s3 .scenario-info{background:rgba(220,38,38,0.12);color:#dc2626;}
+
+  /* Legend color dot */
+  .legend-dot{width:14px;height:4px;border-radius:2px;flex-shrink:0;}
+
+  /* Notes cell in data table */
+  .notes-cell{text-align:left;color:var(--muted);font-size:11px;}
+
+  /* Forecast assumption note */
+  .forecast-note{font-size:11px;color:var(--muted);margin-top:10px;padding:8px 12px;background:var(--bg);border-radius:6px;}
+
+  @media(max-width:900px){
+    .kpi-grid{grid-template-columns:repeat(2,1fr);}
+    .scenario-controls{grid-template-columns:1fr;}
+    .main{padding:16px;}
+    .header{padding:12px 16px;}
+  }
+  @media(max-width:480px){
+    .kpi-grid{grid-template-columns:1fr;}
+    .kpi-value{font-size:20px;}
+    .header h1{font-size:14px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="logo-box">IC</div>
+    <div>
+      <h1>IECO — Commodity Price Monitor</h1>
+      <div class="header-sub">Geopolitical Risk Tracking · Energy &amp; FX</div>
+    </div>
+  </div>
+  <div>
+    <div class="last-update">Last updated: <span id="last-date">—</span></div>
+    <div class="last-update last-update--sources">BOT · EPPO · Trading Economics</div>
+  </div>
+</div>
+
+<div class="alert-bar" id="alert-bar">
+  <div class="alert-dot"></div>
+  <span id="alert-msg"></span>
+</div>
+
+<main class="main">
+  <!-- KPI Cards -->
+  <div class="kpi-grid" id="kpi-grid"></div>
+
+  <!-- Main price chart -->
+  <div class="chart-section">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title" id="chart-title">Brent Crude Oil (USD/bbl)</div>
+        <div class="chart-subtitle">Click a card above to switch commodity</div>
+      </div>
+      <div class="chart-controls">
+        <button class="range-btn active" onclick="setRange(14,this)">14d</button>
+        <button class="range-btn" onclick="setRange(30,this)">30d</button>
+        <button class="range-btn" onclick="setRange(60,this)">60d</button>
+        <button class="range-btn" onclick="setRange(0,this)">All</button>
+      </div>
+    </div>
+    <div class="chart-legend">
+      <div class="legend-item">
+        <div id="legend-color" class="legend-dot" style="background:#1F3864;"></div>
+        <span>Actual price</span>
+      </div>
+    </div>
+    <div class="chart-wrap"><canvas id="mainChart"></canvas></div>
+  </div>
+
+  <!-- HSD Diesel Forecast -->
+  <div class="forecast-section">
+    <div class="forecast-header">
+      <div>
+        <div class="forecast-title">HSD Diesel Price Forecast — 3 Scenarios</div>
+        <div class="forecast-subtitle">Adjust price increase and ramp-up period per scenario, then click Apply</div>
+      </div>
+    </div>
+
+    <!-- Scenario input cards -->
+    <div class="scenario-controls">
+      <div class="scenario-card s1">
+        <div class="scenario-label s1">Scenario 1 — Moderate</div>
+        <div class="scenario-row">
+          <label>Target price increase</label>
+          <input type="number" id="s1-delta" value="4" step="0.5" min="0" oninput="renderForecastChart()">
+          <span>THB/litre</span>
+        </div>
+        <div class="scenario-row">
+          <label>Total ramp-up period</label>
+          <input type="number" id="s1-days" value="30" step="1" min="1" oninput="renderForecastChart()">
+          <span>days</span>
+        </div>
+        <div class="scenario-info">
+          Target: <strong id="s1-target">—</strong> THB/L &nbsp;|&nbsp; Remaining: <strong id="s1-rem-delta">—</strong> THB in <strong id="s1-rem-days">—</strong>d
+        </div>
+      </div>
+      <div class="scenario-card s2">
+        <div class="scenario-label s2">Scenario 2 — Elevated</div>
+        <div class="scenario-row">
+          <label>Target price increase</label>
+          <input type="number" id="s2-delta" value="7" step="0.5" min="0" oninput="renderForecastChart()">
+          <span>THB/litre</span>
+        </div>
+        <div class="scenario-row">
+          <label>Total ramp-up period</label>
+          <input type="number" id="s2-days" value="60" step="1" min="1" oninput="renderForecastChart()">
+          <span>days</span>
+        </div>
+        <div class="scenario-info">
+          Target: <strong id="s2-target">—</strong> THB/L &nbsp;|&nbsp; Remaining: <strong id="s2-rem-delta">—</strong> THB in <strong id="s2-rem-days">—</strong>d
+        </div>
+      </div>
+      <div class="scenario-card s3">
+        <div class="scenario-label s3">Scenario 3 — Severe</div>
+        <div class="scenario-row">
+          <label>Target price increase</label>
+          <input type="number" id="s3-delta" value="10" step="0.5" min="0" oninput="renderForecastChart()">
+          <span>THB/litre</span>
+        </div>
+        <div class="scenario-row">
+          <label>Total ramp-up period</label>
+          <input type="number" id="s3-days" value="90" step="1" min="1" oninput="renderForecastChart()">
+          <span>days</span>
+        </div>
+        <div class="scenario-info">
+          Target: <strong id="s3-target">—</strong> THB/L &nbsp;|&nbsp; Remaining: <strong id="s3-rem-delta">—</strong> THB in <strong id="s3-rem-days">—</strong>d
+        </div>
+      </div>
+    </div>
+
+    <div class="fc-legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#C55A11;"></div><span>Actual HSD price</span></div>
+      <div class="legend-item"><div class="legend-dot" style="background:#0d9488;"></div><span>Scenario 1 (+<span id="leg-s1">4</span> THB, <span id="leg-d1">30</span>d ramp)</span></div>
+      <div class="legend-item"><div class="legend-dot" style="background:#ea580c;"></div><span>Scenario 2 (+<span id="leg-s2">7</span> THB, <span id="leg-d2">60</span>d ramp)</span></div>
+      <div class="legend-item"><div class="legend-dot" style="background:#dc2626;"></div><span>Scenario 3 (+<span id="leg-s3">10</span> THB, <span id="leg-d3">90</span>d ramp)</span></div>
+    </div>
+    <div class="fc-chart-wrap"><canvas id="fcChart"></canvas></div>
+    <div class="forecast-note">
+      Assumption: Baseline = 17 Mar 2026 (HSD 29.94 THB/L). Target price = baseline HSD + total delta (fixed). Forecast ramps linearly from latest actual price to target over remaining days (total ramp days minus calendar days elapsed since baseline), then stays flat through 31 Dec 2026.
+    </div>
+  </div>
+
+  <!-- Data table -->
+  <div class="table-section">
+    <div class="table-header">
+      <div class="table-title">Recent Price History — latest 15 trading days</div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Brent (USD/bbl)</th>
+            <th scope="col">WTI (USD/bbl)</th>
+            <th scope="col">Coal (USD/t)</th>
+            <th scope="col">USD/THB</th>
+            <th scope="col">HSD Diesel (THB/L)</th>
+            <th scope="col">Notes</th>
+          </tr>
+        </thead>
+        <tbody id="data-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<div class="footer">
+  IECO Commodity Price Monitor · Internal Use Only · Trading Economics (Brent/WTI/Coal) · Bank of Thailand (FX) · EPPO (HSD Diesel)
+</div>
+
+<script>
+const THRESHOLDS = { brent:85, wti:82, coal:140, fx:34, hsd:33 };
+
+const SERIES = [
+  { key:'brent', label:'Brent Crude',  unit:'USD/bbl', color:'#1F3864' },
+  { key:'wti',   label:'WTI Crude',    unit:'USD/bbl', color:'#2E75B6' },
+  { key:'coal',  label:'Coal',         unit:'USD/t',   color:'#5F5E5A' },
+  { key:'fx',    label:'USD/THB',      unit:'THB',     color:'#7B3FA0' },
+  { key:'hsd',   label:'HSD Diesel',   unit:'THB/L',   color:'#C55A11' },
+];
+
+// ── DATE FIX: use cellDates:false and parse serial manually ─────────────────
+// This avoids SheetJS UTC conversion entirely
+function parseExcelSerial(serial) {
+  // Excel serial: days since 1 Jan 1900 (with leap year bug on day 60)
+  const MS_PER_DAY = 86400000;
+  const EXCEL_EPOCH = new Date(1899, 11, 30).getTime(); // 30 Dec 1899 local
+  const localMs = EXCEL_EPOCH + serial * MS_PER_DAY;
+  const d = new Date(localMs);
+  // Return as local-only date (strip time)
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function fmtDate(d) {
+  const dd = String(d.getDate()).padStart(2,'0');
+  const mm = String(d.getMonth()+1).padStart(2,'0');
+  return `${dd}/${mm}/${d.getFullYear()}`;
+}
+
+function addDays(d, n) {
+  const r = new Date(d); r.setDate(r.getDate() + n); return r;
+}
+
+// ── Seed data from uploaded file ────────────────────────────────────────────
+function seedData() {
+  const raw = [
+    ['16/02/2026',80.92,75.87,135.50,33.0900,29.94,''],
+    ['17/02/2026',67.42,62.33,117.05,31.3577,29.94,''],
+    ['18/02/2026',70.35,65.05,116.80,31.4493,29.94,''],
+    ['19/02/2026',71.66,66.40,116.15,31.3918,29.94,''],
+    ['20/02/2026',71.76,66.48,116.20,31.3470,29.94,''],
+    ['23/02/2026',71.49,66.31,116.50,31.1964,29.94,''],
+    ['24/02/2026',70.77,65.63,117.00,31.2084,29.94,''],
+    ['25/02/2026',70.69,65.42,116.20,31.2024,29.94,''],
+    ['26/02/2026',70.84,65.24,119.15,31.2325,29.94,''],
+    ['27/02/2026',72.87,67.02,118.50,31.2575,29.94,''],
+    ['02/03/2026',77.74,71.23,128.70,31.3848,29.94,''],
+    ['03/03/2026',81.40,74.56,138.00,31.3848,29.94,''],
+    ['04/03/2026',81.40,74.66,132.90,31.7837,29.94,''],
+    ['05/03/2026',85.41,81.01,135.25,31.7236,29.94,''],
+    ['06/03/2026',92.69,90.90,137.30,31.9248,29.94,''],
+    ['09/03/2026',98.96,94.77,143.80,32.2630,29.94,''],
+    ['10/03/2026',87.80,83.45,131.10,31.9061,29.94,''],
+    ['11/03/2026',91.98,87.25,134.90,31.7174,29.94,''],
+    ['12/03/2026',100.46,95.73,138.75,32.0161,29.94,''],
+    ['13/03/2026',103.14,98.71,137.30,32.3347,29.94,''],
+    ['16/03/2026',100.21,93.50,135.00,32.6190,29.94,''],
+    ['17/03/2026',103.42,96.21,134.75,32.5706,29.94,''],
+    ['18/03/2026',102.50,94.85,134.75,32.5706,30.44,'Crude prices updated (09:00). Coal and FX rates carry over from yesterday as new data is not yet public.'],
+  ];
+  return raw.map(r => {
+    const p = r[0].split('/');
+    return { date:r[0], dateObj:new Date(+p[2],+p[1]-1,+p[0]), brent:r[1], wti:r[2], coal:r[3], fx:r[4], hsd:r[5], notes:r[6]||'' };
+  });
+}
+
+let DATA = seedData();
+let activeKey = 'brent';
+let rangeDays = 14;
+let mainChart = null;
+let fcChart = null;
+
+// ── KPI Cards ────────────────────────────────────────────────────────────────
+function renderKPI() {
+  const grid = document.getElementById('kpi-grid');
+  grid.innerHTML = '';
+  const last = DATA[DATA.length-1], prev = DATA[DATA.length-2]||last;
+  const alerts = [];
+  SERIES.forEach(s => {
+    const val=last[s.key], pval=prev[s.key];
+    const diff=val-pval, pct=pval?diff/pval*100:0;
+    const isUp=diff>=0;
+    const isAlert=THRESHOLDS[s.key]!=null && val>=THRESHOLDS[s.key];
+    if(isAlert) alerts.push(`${s.label} at ${val.toFixed(2)} ${s.unit} (threshold: ${THRESHOLDS[s.key]})`);
+    const div=document.createElement('div');
+    div.className=`kpi-card${s.key===activeKey?' active':''}${isAlert?' alert-card':''}`;
+    div.setAttribute('tabindex','0');
+    div.setAttribute('role','button');
+    div.setAttribute('aria-label',`${s.label}: ${val.toFixed(2)} ${s.unit}. Select to view chart.`);
+    div.onclick=()=>{activeKey=s.key;renderKPI();renderMainChart();};
+    div.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activeKey=s.key;renderKPI();renderMainChart();}};
+    div.innerHTML=`
+      <div class="kpi-label">${s.label}</div>
+      <div class="kpi-value">${val.toFixed(2)}</div>
+      <div class="kpi-unit">${s.unit}</div>
+      <div class="kpi-change ${isUp?'up':pct<0?'down':'flat'}">${isUp?'▲':'▼'} ${Math.abs(pct).toFixed(2)}%</div>`;
+    grid.appendChild(div);
+  });
+  const bar=document.getElementById('alert-bar'), msg=document.getElementById('alert-msg');
+  if(alerts.length){
+    msg.textContent=alerts.join(' · ');
+    bar.classList.add('show');
+  } else {
+    bar.classList.remove('show');
+  }
+}
+
+// ── Main Chart ───────────────────────────────────────────────────────────────
+function renderMainChart() {
+  const s = SERIES.find(x=>x.key===activeKey);
+  const slice = rangeDays===0 ? DATA : DATA.slice(-rangeDays);
+  const labels = slice.map(r=>r.date);
+  const values = slice.map(r=>r[s.key]);
+  document.getElementById('chart-title').textContent=`${s.label} (${s.unit})`;
+  document.getElementById('legend-color').style.background=s.color;
+  if(mainChart){mainChart.destroy();mainChart=null;}
+  mainChart = new Chart(document.getElementById('mainChart'),{
+    type:'line',
+    data:{labels,datasets:[{
+      label:s.label, data:values,
+      borderColor:s.color, backgroundColor:s.color+'18',
+      borderWidth:2, pointRadius:slice.length<=20?3:0, pointHoverRadius:5,
+      fill:true, tension:0.35
+    }]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)} ${s.unit}`}}},
+      scales:{
+        x:{ticks:{maxTicksLimit:10,font:{size:11},color:'#6b7280',autoSkip:true},grid:{display:false},border:{color:'#d1d9e0'}},
+        y:{ticks:{font:{size:11},color:'#6b7280'},grid:{color:'#f4f6f9'},border:{display:false}}
+      }
+    }
+  });
+}
+
+// ── Diesel Forecast Chart ────────────────────────────────────────────────────
+// BASELINE CONFIG: set to the date when scenarios were originally defined
+// Update this whenever you reset the forecast baseline
+const FORECAST_BASELINE_DATE = new Date(2026, 2, 17); // 17 Mar 2026
+const FORECAST_BASELINE_HSD  = 29.94;                 // HSD price on baseline date
+
+function buildForecastPoints(latestDate, latestHSD) {
+  const endOfYear = new Date(2026, 11, 31);
+  const labels=[], s1vals=[], s2vals=[], s3vals=[];
+
+  const params = [
+    {totalDelta:+document.getElementById('s1-delta').value, totalDays:+document.getElementById('s1-days').value, ids:['s1-target','s1-rem-delta','s1-rem-days','leg-s1','leg-d1']},
+    {totalDelta:+document.getElementById('s2-delta').value, totalDays:+document.getElementById('s2-days').value, ids:['s2-target','s2-rem-delta','s2-rem-days','leg-s2','leg-d2']},
+    {totalDelta:+document.getElementById('s3-delta').value, totalDays:+document.getElementById('s3-days').value, ids:['s3-target','s3-rem-delta','s3-rem-days','leg-s3','leg-d3']},
+  ];
+
+  // Calendar days elapsed from BASELINE to latest actual data point
+  const elapsedDays = Math.round((latestDate - FORECAST_BASELINE_DATE) / 86400000);
+
+  params.forEach(p => {
+    // Target price is fixed from baseline: baseline_HSD + totalDelta
+    p.targetPrice = +(FORECAST_BASELINE_HSD + p.totalDelta).toFixed(2);
+    // Remaining delta: target - latest actual HSD
+    p.remDelta = +(Math.max(0, p.targetPrice - latestHSD)).toFixed(2);
+    // Remaining days: totalDays - calendar days already elapsed
+    p.remDays = Math.max(0, p.totalDays - elapsedDays);
+
+    // Update info boxes
+    document.getElementById(p.ids[0]).textContent = p.targetPrice.toFixed(2);
+    document.getElementById(p.ids[1]).textContent = p.remDelta.toFixed(2);
+    document.getElementById(p.ids[2]).textContent = p.remDays;
+    // Update legend
+    document.getElementById(p.ids[3]).textContent = p.totalDelta;
+    document.getElementById(p.ids[4]).textContent = p.remDays;
+  });
+
+  // Generate forecast: ramp linearly from latestHSD → targetPrice over remDays, then flat
+  let cur = addDays(latestDate, 1);
+  while(cur <= endOfYear){
+    const dow = cur.getDay();
+    if(dow !== 0 && dow !== 6){
+      labels.push(fmtDate(cur));
+      const daysFromNow = Math.round((cur - latestDate) / 86400000);
+      params.forEach((p, i) => {
+        let val;
+        if(p.remDelta <= 0){
+          // Already at or above target — forecast stays flat at latestHSD
+          val = latestHSD;
+        } else if(p.remDays === 0 || daysFromNow >= p.remDays){
+          // Past ramp period — flat at target
+          val = p.targetPrice;
+        } else {
+          // Linear ramp: latestHSD → targetPrice over remDays
+          val = +(latestHSD + p.remDelta * daysFromNow / p.remDays).toFixed(2);
+        }
+        if(i===0) s1vals.push(val);
+        else if(i===1) s2vals.push(val);
+        else s3vals.push(val);
+      });
+    }
+    cur = addDays(cur, 1);
+  }
+  return {labels, s1vals, s2vals, s3vals};
+}
+
+function renderForecastChart() {
+  const last = DATA[DATA.length-1];
+  const baseHSD = last.hsd;
+  const baseDate = new Date(last.dateObj);
+
+  // Actual HSD history
+  const actLabels = DATA.map(r=>r.date);
+  const actVals   = DATA.map(r=>r.hsd);
+
+  const fc = buildForecastPoints(baseDate, baseHSD);
+
+  // Merge: actual labels + forecast labels (forecast starts day after last actual)
+  const allLabels = [...actLabels, ...fc.labels];
+  const padAct    = [...actVals,   ...fc.labels.map(()=>null)];
+  // Connect scenarios to last actual point so lines don't float
+  const lastVal   = actVals[actVals.length-1];
+  const padS1     = [...actVals.map(()=>null), ...fc.s1vals];
+  const padS2     = [...actVals.map(()=>null), ...fc.s2vals];
+  const padS3     = [...actVals.map(()=>null), ...fc.s3vals];
+  // Add connector point: last actual date gets forecast starting value
+  padS1[actVals.length-1] = lastVal;
+  padS2[actVals.length-1] = lastVal;
+  padS3[actVals.length-1] = lastVal;
+
+  if(fcChart){fcChart.destroy();fcChart=null;}
+  fcChart = new Chart(document.getElementById('fcChart'),{
+    type:'line',
+    data:{
+      labels:allLabels,
+      datasets:[
+        {label:'Actual HSD',data:padAct,borderColor:'#C55A11',backgroundColor:'#C55A1118',borderWidth:2,pointRadius:2,pointHoverRadius:4,fill:true,tension:0.3},
+        {label:'Scenario 1',data:padS1,borderColor:'#0d9488',borderWidth:2,borderDash:[],pointRadius:0,fill:false,tension:0.3},
+        {label:'Scenario 2',data:padS2,borderColor:'#ea580c',borderWidth:2,borderDash:[5,4],pointRadius:0,fill:false,tension:0.3},
+        {label:'Scenario 3',data:padS3,borderColor:'#dc2626',borderWidth:2,borderDash:[2,3],pointRadius:0,fill:false,tension:0.3},
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:false},
+        tooltip:{callbacks:{
+          label:ctx=> ctx.parsed.y!=null ? `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)} THB/L` : null,
+          filter:item=>item.parsed.y!=null
+        }}
+      },
+      scales:{
+        x:{ticks:{maxTicksLimit:14,font:{size:11},color:'#6b7280',autoSkip:true},grid:{display:false},border:{color:'#d1d9e0'}},
+        y:{ticks:{font:{size:11},color:'#6b7280'},grid:{color:'#f4f6f9'},border:{display:false}}
+      }
+    }
+  });
+}
+
+// ── Table ─────────────────────────────────────────────────────────────────────
+function renderTable() {
+  const tbody=document.getElementById('data-tbody');
+  tbody.innerHTML='';
+  DATA.slice(-15).reverse().forEach(r=>{
+    tbody.innerHTML+=`<tr>
+      <td>${r.date}</td>
+      <td>${r.brent.toFixed(2)}</td>
+      <td>${r.wti.toFixed(2)}</td>
+      <td>${r.coal.toFixed(2)}</td>
+      <td>${r.fx.toFixed(2)}</td>
+      <td>${r.hsd.toFixed(2)}</td>
+      <td class="notes-cell">${r.notes||'—'}</td>
+    </tr>`;
+  });
+}
+
+function setRange(days,btn){
+  rangeDays=days;
+  document.querySelectorAll('.range-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderMainChart();
+}
+
+function renderAll(){
+  document.getElementById('last-date').textContent=DATA[DATA.length-1].date;
+  renderKPI();
+  renderMainChart();
+  renderForecastChart();
+  renderTable();
+}
+
+renderAll();
+</script>
+</body>
+</html>
